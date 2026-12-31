@@ -1,0 +1,14 @@
+{
+  "cli": "agy",
+  "model": "gemini-helium",
+  "effort": "medium",
+  "timeout_sec": 45,
+  "agy_use_shared_server": true,
+  "ssh_passthrough_hosts": [],
+  "cli_paths": {
+    "agy": "",
+    "codex": "",
+    "opencode": "",
+    "pi": ""
+  }
+}

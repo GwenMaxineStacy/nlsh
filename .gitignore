@@ -1,0 +1,11 @@
+# Local user config (may contain private SSH hostnames or custom paths)
+config.json
+
+# OS & runtime artifacts
+.DS_Store
+__pycache__/
+*.py[cod]
+*.log
+*.sock
+*.pid
+node_modules/

@@ -1,0 +1,13 @@
+{
+  "name": "nlsh",
+  "version": "0.1.0",
+  "description": "Zero-prefix, strictly read-only natural-language-to-command helper for macOS terminals and SSH (100% local, zero remote injection).",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node tests/test-core.mjs && node tests/test-e2e.mjs && python3 tests/test-ssh-pty.py"
+  }
+}
