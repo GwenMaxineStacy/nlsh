@@ -36,7 +36,7 @@ Most AI terminal tools force an uncomfortable trade-off between heavyweight prop
 | Dimension | Traditional Terminal | Heavy AI Terminals / Chat Sidebars | **`nlsh`** |
 | :--- | :--- | :--- | :--- |
 | **Terminal UI** | Lightweight & native, no AI | Locked to a custom client, modals, and sidebars | **100% native terminal** (Terminal.app / Ghostty / iTerm2 / WezTerm / Kitty) |
-| **Trigger UX** | Exact syntax only | Requires `?` / `ai ` prefixes or switching panes | **Zero prefix, zero PATH pollution**—activates only when the first token isn't a valid command |
+| **Trigger UX** | Exact syntax only | Requires `?` / `ai ` prefixes or switching panes | **Zero prefix, zero PATH pollution, smart `Enter` / `Tab` dual trigger**—native completion & commands stay untouched; natural language triggers automatically |
 | **Accuracy** | Depends on memory | Lacks live context; often hallucinates paths & flags | **True multi-turn read-only agent**—inspects real files, ports, processes & containers first |
 | **SSH Production Hosts** | Native | Usually breaks, or requires remote installs / shell injection / reverse tunnels | **100% local on macOS**—zero remote files, zero script injection, zero extra 2FA |
 | **Execution Safety** | Fully manual | Some tools auto-execute with destructive risk | **Physically read-only + never auto-executes**—fills a single line in place for human approval |
@@ -85,7 +85,7 @@ ubuntu@prod-gateway:/etc/nginx$ sudo nginx -t && sudo systemctl reload nginx█
 ## Six Core Engineering Pillars
 
 ### 1. Native In-Place UX (Zero-UI · Zero-Prefix · Zero-PATH Pollution)
-Nothing is added to `PATH`, and nothing alters your terminal chrome. A lightweight Zsh ZLE `accept-line` hook validates the first token in milliseconds before execution (while avoiding false triggers on `>` redirects and `|` pipes). Live read-only progress streams softly beneath your prompt via ZLE `POSTDISPLAY` and vanishes cleanly the moment the final command lands in place.
+Nothing is added to `PATH`, and nothing alters your terminal chrome. Lightweight Zsh ZLE `accept-line` (`Enter`) and smart `Tab` (`^I`) hooks validate the buffer in milliseconds before execution: valid commands and command/path prefixes (`cd des<Tab>`, `git ch<Tab>`, `pyth<Tab>`) pass straight through to native execution or Tab completion, while natural language triggers read-only translation on **either `Enter` or `Tab`** (avoiding accidental `>` redirects and `|` pipes). Live read-only progress streams softly beneath your prompt via ZLE `POSTDISPLAY` and vanishes cleanly the moment the final command lands in place.
 
 ### 2. True Multi-Turn Read-Only Agent—No Blind Guessing
 When you ask vague operational questions (*"the log that threw a 9876 timeout"*, *"the python process eating the most RAM"*, *"the nginx vhost proxying port 3000"*), `nlsh` doesn't blindly ask an LLM to guess. It drives your backend CLI across multiple turns using **5 physically read-only tools** to verify real file paths, open ports, PIDs, Docker containers, and systemd/launchd services before converging on one exact, runnable line.
@@ -247,6 +247,7 @@ Everything lives in a single gitignored file: `~/projects/nlsh/config.json`. **H
 
 ```text
 nlsh/
+├── AGENTS.md                    # Architecture invariants and guardrails for AI coding agents
 ├── config.example.json          # Single config template (copied to gitignored config.json)
 ├── install.sh                   # Idempotent installer / uninstaller (zero PATH pollution)
 ├── shell/

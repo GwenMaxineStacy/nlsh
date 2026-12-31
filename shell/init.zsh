@@ -125,18 +125,39 @@ __nlsh_local_request() {
     "http://localhost/translate?format=line" 2>/dev/null
 }
 
-if [[ "${widgets[accept-line]:-}" == user:* && "${widgets[accept-line]}" != "user:__nlsh_accept_line" ]]; then
-  zle -A accept-line __nlsh_orig_accept_line
-else
-  zle -A .accept-line __nlsh_orig_accept_line
-fi
+__nlsh_is_cmd_prefix() {
+  emulate -L zsh
+  local line="$1"
+  line="${line#"${line%%[![:space:]]*}"}"
+  [[ -z "$line" ]] && return 0
+  # Multi-word input is not a bare command-name prefix
+  [[ "$line" == *[[:space:]]* ]] && return 1
 
-__nlsh_accept_line() {
-  if [[ -n "$PREBUFFER" || -n "${NLSH_DISABLE:-}" ]] || __nlsh_is_valid_cmd "$BUFFER"; then
-    zle __nlsh_orig_accept_line
-    return
+  # Non-ASCII single word without path separator (e.g. 看看日志) -> natural language, not a command prefix
+  if [[ "$line" != */* ]]; then
+    local LC_ALL=C
+    [[ "$line" == *[^' '-~]* ]] && return 1
   fi
 
+  local expanded="${(Q)line}"
+  [[ "$expanded" == "~/"* ]] && expanded="${HOME}/${expanded#~/}"
+  if [[ "$expanded" == */* ]]; then
+    return 0
+  fi
+
+  local -a hits
+  hits=(
+    ${(k)commands[(I)${expanded}*]}
+    ${(k)builtins[(I)${expanded}*]}
+    ${(k)aliases[(I)${expanded}*]}
+    ${(k)functions[(I)${expanded}*]}
+    ${(k)reswords[(I)${expanded}*]}
+  )
+  (( ${#hits} > 0 )) && return 0
+  return 1
+}
+
+__nlsh_run_translate_widget() {
   if ! __nlsh_ensure_daemon; then
     zle -M "[nlsh] 守护进程启动失败，请检查 ${__NLSH_RUNTIME_DIR}/daemon.log"
     return
@@ -181,7 +202,46 @@ __nlsh_accept_line() {
   zle -R
 }
 
+if [[ "${widgets[accept-line]:-}" == user:* && "${widgets[accept-line]}" != "user:__nlsh_accept_line" ]]; then
+  zle -A accept-line __nlsh_orig_accept_line
+else
+  zle -A .accept-line __nlsh_orig_accept_line
+fi
+
+__nlsh_accept_line() {
+  if [[ -n "$PREBUFFER" || -n "${NLSH_DISABLE:-}" ]] || __nlsh_is_valid_cmd "$BUFFER"; then
+    zle __nlsh_orig_accept_line
+    return
+  fi
+
+  __nlsh_run_translate_widget
+}
+
 zle -N accept-line __nlsh_accept_line
+
+# Smart Tab (^I): keep native Zsh completion for valid commands & command/path prefixes;
+# trigger nlsh read-only translation when the buffer is natural language.
+typeset -g __NLSH_ORIG_TAB_WIDGET="${$(bindkey '^I' 2>/dev/null)##* }"
+if [[ -z "${__NLSH_ORIG_TAB_WIDGET}" || "${__NLSH_ORIG_TAB_WIDGET}" == "__nlsh_tab_complete" ]]; then
+  __NLSH_ORIG_TAB_WIDGET="expand-or-complete"
+fi
+
+__nlsh_tab_complete() {
+  if [[ -n "$PREBUFFER" || -n "${NLSH_DISABLE:-}" || -z "${BUFFER// }" ]]; then
+    zle "${__NLSH_ORIG_TAB_WIDGET}"
+    return
+  fi
+
+  if __nlsh_is_valid_cmd "$BUFFER" || __nlsh_is_cmd_prefix "$BUFFER"; then
+    zle "${__NLSH_ORIG_TAB_WIDGET}"
+    return
+  fi
+
+  __nlsh_run_translate_widget
+}
+
+zle -N __nlsh_tab_complete
+bindkey '^I' __nlsh_tab_complete
 
 # ============================================================================
 # 100% LOCAL PTY ssh() wrapper — ZERO remote modification, ZERO remote injection.

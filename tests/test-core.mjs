@@ -147,13 +147,21 @@ await test('MCP stdio server handles initialize, tools/list, and tools/call over
   assert.match(responses[2].result.content[0].text, /config\.example\.json/);
 });
 
-await test('Zsh __nlsh_is_valid_cmd distinguishes valid commands from natural language', () => {
+await test('Zsh __nlsh_is_valid_cmd and __nlsh_is_cmd_prefix handle Enter & smart Tab cleanly', () => {
   const initZsh = path.join(PROJECT_ROOT, 'shell', 'init.zsh');
   const script = `
-    # Stub zle so we can source init.zsh non-interactively
+    # Stub zle & bindkey so we can source init.zsh non-interactively
     zle() { :; }
+    bindkey() { echo '"^I" expand-or-complete'; }
     source "${initZsh}"
     check_valid() { __nlsh_is_valid_cmd "$1" && echo "VALID:$1" || echo "NL:$1"; }
+    check_tab() {
+      if __nlsh_is_valid_cmd "$1" || __nlsh_is_cmd_prefix "$1"; then
+        echo "NATIVE_TAB:$1"
+      else
+        echo "AI_TAB:$1"
+      fi
+    }
     check_valid ""
     check_valid "# comment"
     check_valid "ls -la"
@@ -164,6 +172,14 @@ await test('Zsh __nlsh_is_valid_cmd distinguishes valid commands from natural la
     check_valid "帮我查一下占用3000端口的进程 > out.txt"
     check_valid "gti status"
     check_valid "/bin/ls -la"
+    check_tab "cd Des"
+    check_tab "git ch"
+    check_tab "pyth"
+    check_tab "./inst"
+    check_tab "看看日志"
+    check_tab "把当前目录最大的5个文件列出来"
+    check_tab "gti status"
+    check_tab "show big files"
   `;
   const out = execFileSync('/bin/zsh', ['-c', script], { encoding: 'utf8' });
   assert.match(out, /^VALID:$/m);
@@ -176,6 +192,14 @@ await test('Zsh __nlsh_is_valid_cmd distinguishes valid commands from natural la
   assert.match(out, /^NL:帮我查一下占用3000端口的进程 > out\.txt$/m);
   assert.match(out, /^NL:gti status$/m);
   assert.match(out, /^VALID:\/bin\/ls -la$/m);
+  assert.match(out, /^NATIVE_TAB:cd Des$/m);
+  assert.match(out, /^NATIVE_TAB:git ch$/m);
+  assert.match(out, /^NATIVE_TAB:pyth$/m);
+  assert.match(out, /^NATIVE_TAB:\.\/inst$/m);
+  assert.match(out, /^AI_TAB:看看日志$/m);
+  assert.match(out, /^AI_TAB:把当前目录最大的5个文件列出来$/m);
+  assert.match(out, /^AI_TAB:gti status$/m);
+  assert.match(out, /^AI_TAB:show big files$/m);
 });
 
 console.log(`\nAll ${passed} core tests passed.`);

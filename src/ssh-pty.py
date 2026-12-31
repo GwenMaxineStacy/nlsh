@@ -908,6 +908,43 @@ class LocalSshPtyProxy:
         # Natural language detected! Intercept BEFORE remote shell executes anything.
         self._translate_and_backfill(cmd_text)
 
+    def _handle_tab(self):
+        if (
+            self.vt.in_alt_screen
+            or self.vt.app_cursor
+            or self.vt.mouse_tracking
+            or not self.editing
+            or is_non_shell_prompt(self.prompt_prefix)
+        ):
+            self._write_master(b'\t')
+            return
+
+        cmd_text = self.vt.extract_from(*self.edit_start)
+        if not cmd_text or len(cmd_text) > 1000:
+            self._write_master(b'\t')
+            return
+
+        passthrough, tok = extract_first_command_token(cmd_text)
+        if passthrough or not tok:
+            self._write_master(b'\t')
+            return
+
+        # Single ASCII token or path prefix (e.g. "dock", "sys", "./dep") -> let remote Tab complete it
+        stripped = cmd_text.strip()
+        is_single_token = not any(ch.isspace() for ch in stripped)
+        is_ascii = all(ord(ch) <= 127 for ch in tok)
+        if is_single_token and (is_ascii or '/' in tok):
+            self._write_master(b'\t')
+            return
+
+        # Valid command (e.g. "cd /etc/ng", "git ch") -> let remote Tab complete arguments/paths
+        if self._is_remote_command_valid(cmd_text):
+            self._write_master(b'\t')
+            return
+
+        # Natural language detected on Tab -> translate & backfill single-line command!
+        self._translate_and_backfill(cmd_text)
+
     def _handle_user_input(self, data):
         if self.status_visible:
             self._clear_dim_status()
@@ -917,9 +954,13 @@ class LocalSshPtyProxy:
             self._write_master(data)
             return
 
-        # Multi-byte paste or multi-char chunk containing Enter: handle cleanly
+        # Enter or Tab: smart interception for natural language
         if data in (b'\r', b'\n'):
             self._handle_enter()
+            return
+
+        if data == b'\t':
+            self._handle_tab()
             return
 
         # Ctrl-C, Ctrl-D, or Ctrl-L cancels/resets current edit tracking

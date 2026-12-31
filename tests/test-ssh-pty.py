@@ -189,6 +189,17 @@ def test_real_pty_backfill_e2e():
             out2, ok2 = read_until(master_fd, b'NLSH_BACKFILL_SUCCESS\r\n', timeout=5)
             assert ok2, f'Backfilled command did not execute on user Enter. Output: {out2!r}'
 
+            # 4b. Tab trigger on Chinese natural language -> backfills WITHOUT executing!
+            read_until(master_fd, b'remote-test$ ', timeout=3)
+            os.write(master_fd, '用Tab触发试试看'.encode('utf-8'))
+            time.sleep(0.15)
+            os.write(master_fd, b'\t')
+            out_tab, ok_tab = read_until(master_fd, b'echo NLSH_BACKFILL_SUCCESS', timeout=6)
+            assert ok_tab, f'Tab trigger did not backfill command. Output: {out_tab!r}'
+            os.write(master_fd, b'\r')
+            out_tab2, ok_tab2 = read_until(master_fd, b'NLSH_BACKFILL_SUCCESS\r\n', timeout=5)
+            assert ok_tab2, f'Tab-backfilled command did not run on Enter. Output: {out_tab2!r}'
+
             # 5. Exit cleanly (drain master_fd while waiting so outer PTY never blocks)
             read_until(master_fd, b'remote-test$ ', timeout=1.5)
             os.write(master_fd, b'exit\r')
