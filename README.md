@@ -2,79 +2,124 @@
 
 # `nlsh`
 
-**标准 macOS 终端的无感自然语言命令行助手 · 本地与 SSH 远端 100% 本机运行**
+### AI 时代的原生终端进化 · 不换终端、不加前缀、不碰远端
 
-*Zero-prefix, strictly read-only, agentic natural-language-to-command for macOS terminals & SSH — 100% local, zero remote injection.*
+**让每一个标准 macOS 终端与 SSH 会话，原位拥有真 Agent 级只读排障与自然语言命令行能力**
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./LICENSE)
-[![Platform: macOS](https://img.shields.io/badge/Platform-macOS-000000.svg?logo=apple&logoColor=white)](#环境要求)
-[![Runtime: Node.js >= 18](https://img.shields.io/badge/Node.js-%3E%3D18-339933.svg?logo=node.js&logoColor=white)](#环境要求)
-[![Dependencies: Zero](https://img.shields.io/badge/npm%20Dependencies-0-brightgreen.svg)](#架构设计)
-[![SSH: 100% Local](https://img.shields.io/badge/SSH-100%25%20Local%20%2F%20Zero%20Remote%20Touch-informational.svg)](#ssh-零侵入机制)
+*The Native Terminal Evolution for the AI Era — Zero Bloat. Zero Prefix. Strictly Read-Only. 100% Local over SSH.*
 
-[使用体感](#使用体感) · [核心特性](#核心特性) · [架构设计](#架构设计) · [快速安装](#快速安装) · [配置与后端](#配置与后端) · [安全与隐私](#安全与隐私) · [开发与测试](#开发与测试)
+<br />
+
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-2563EB?style=for-the-badge)](./LICENSE)
+[![Platform: macOS](https://img.shields.io/badge/macOS-Native%20Terminal-111827?style=for-the-badge&logo=apple&logoColor=white)](./shell/init.zsh)
+[![Node.js >= 18](https://img.shields.io/badge/Node.js-%3E%3D18-16A34A?style=for-the-badge&logo=node.js&logoColor=white)](./package.json)
+[![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20npm%20%2F%200%20pip-059669?style=for-the-badge)](./package.json)
+[![SSH: 100% Local](https://img.shields.io/badge/SSH-100%25%20Local%20%2F%20Zero%20Remote%20Touch-7C3AED?style=for-the-badge)](./src/ssh-pty.py)
+
+<br />
+
+**简体中文** · [English](./README.en.md)
 
 </div>
 
----
+<br />
 
-## 使用体感
+> **克制的极致，才是真正的强大。**
+>
+> AI 时代的终端，不该是套壳浏览器、臃肿的聊天侧边栏，或替你擅自执行危险命令的黑盒。
+> **`nlsh` 保留你最熟悉的标准终端外观与肌肉记忆**：合法命令 `< 2ms` 零感直通；遇到记不住参数或需要排障的场景，直接说人话按回车——它在后台用**物理级只读工具**自主查清真实上下文，把**唯一精确的单行命令**原地回填到输入行，静候你审阅后按下回车。
 
-没有聊天侧边栏，没有弹窗卡片，不需要敲 `?` 或 `ai ` 前缀，也不会在 `PATH` 里塞进任何新命令。你在原生 **Terminal.app**（或 Ghostty / iTerm2 / WezTerm / Kitty）里和平时完全一样地工作：
+## 为什么选择 `nlsh`？
+
+市面上大多数 AI 终端工具，往往逼你在“厚重套壳客户端”“每次敲特殊前缀”“无法在 SSH 生产机使用”和“模型瞎猜胡编参数”之间妥协。`nlsh` 从底层重新定义了 AI 与 Shell 的协作边界：
+
+| 对比维度 | 传统终端 | 重型 AI 终端 / 聊天侧边栏 | **`nlsh`** |
+| :--- | :--- | :--- | :--- |
+| **终端形态** | 轻量原生，无 AI 能力 | 强绑定专属客户端、弹窗与侧边栏 | **100% 保持原生终端**（Terminal.app / Ghostty / iTerm2 / WezTerm / Kitty） |
+| **触发方式** | 只能手写精确命令 | 需要记 `?`、`ai ` 前缀或切换聊天框 | **零前缀、零 PATH 污染**，首词非合法命令即自动接管 |
+| **命令准确率** | 依赖个人记忆 | 缺乏实景上下文，常编造路径与参数 | **真 Agent 多轮只读探索**，先查真实文件/端口/进程/容器再出命令 |
+| **SSH 生产环境** | 原生支持 | 多数失效，或要求远端装插件/改配置/开反向隧道 | **100% Mac 本机运行**，远端零修改、零注入、零落盘、免二次 2FA |
+| **执行安全性** | 完全人工控制 | 部分工具支持自动执行，存在误删风险 | **物理级只读 + 永不自动执行**，单行原地回填，由人做最终确认 |
+| **模型与成本** | 无 | 常绑定厂商订阅或单独配 API Key | **直接复用本机已登录的 4 家 CLI**（`agy` / `codex` / `opencode` / `pi`） |
+| **架构轻量化** | 零依赖 | 动辄数百 MB 运行时 | **0 npm 依赖 · 0 Python 第三方依赖**，单一 `config.json` 热重载 |
+
+## 真实使用体感
+
+没有新界面需要学习，没有新命令需要记忆。你在原生 **Terminal.app** 里像往常一样敲键盘：
+
+### 1. 合法命令：零感直通（`< 2ms`）
 
 ```console
-# 1. 合法命令：零感直通（< 2ms），与普通终端毫无区别
 $ git status -sb
 ## main
+```
 
-# 2. 模糊自然语言（本地或 SSH 远端都一样）：直接敲回车，不执行原句
+首词命中系统 `alias` / `function` / `builtin` / `reserved` 或 `PATH` 可执行文件时，`nlsh` 完全隐身，与普通 Zsh 毫无差别。
+
+### 2. 本地排障：先查真相，再原地回填单行命令
+
+```console
 $ 帮我看看当前目录里哪个日志报了 9876 端口超时，给我一条看最后 20 行的命令
   … agy · gemini-helium (只读排查)
   … 只读: grep_files 9876
 
-# 3. 排查结束：淡字自动消失，精确单行命令原地回填到输入行，等你审阅后再按回车
+# 排查完成：淡字自动消失，精准命令原地回填到当前输入行，光标就位等你按回车
 $ tail -n 20 logs/nginx/alpha-gateway-err.log█
 ```
 
+### 3. SSH 生产服务器：远端零侵入，体验与本地完全一致
+
 ```console
-# 4. 连上 SSH 远端服务器后，体验完全一致（远端零修改、零注入、无需装任何工具）
 $ ssh ubuntu@prod-gateway
 ubuntu@prod-gateway:/etc/nginx$ 把反代 3000 端口的那个配置检查并重载一下
   … agy · gemini-helium (SSH 只读排查)
   … 只读: grep_files 3000
+
+# 远端零文件落地、零脚本注入，通过本机 ControlMaster 复用的加密通道完成只读排查
 ubuntu@prod-gateway:/etc/nginx$ sudo nginx -t && sudo systemctl reload nginx█
 ```
 
-* 不满意？直接左右编辑，或按 `Ctrl+C` 随时中断排查 / 丢弃回填。
-* 绝不自作主张替你执行命令，也绝不修改任何文件。
+* **随时掌控**：对结果不满意？直接左右编辑修改，或按 `Ctrl+C` 随时中断排查与丢弃回填。
+* **铁律不越界**：绝不自作主张替你执行命令，也绝不在排查阶段修改任何文件。
 
----
+## 六大硬核设计
 
-## 核心特性
+### 1. 原位无感交互（Zero-UI · Zero-Prefix · Zero-PATH Pollution）
+不往 `PATH` 塞进任何新命令，不魔改终端外观。通过 Zsh ZLE `accept-line` 钩子在回车前做毫秒级首词判定，并自动规避 `>` 重定向与 `|` 管道误触发；排查进度通过 ZLE `POSTDISPLAY` 以淡字流式展示在提示符下方，结束后自动消失，只留下干净的一行命令。
 
-| 设计维度 | `nlsh` 的实现方式 |
-| :--- | :--- |
-| **终端形态** | 保持 100% 标准终端外观，优先适配原生 **Terminal.app**，同样兼容 Ghostty / iTerm2 / WezTerm / Kitty。零聊天界面、零浮窗。 |
-| **触发方式** | **无前缀、不往 `PATH` 新增任何命令**。在回车执行前校验首词：命中 alias / function / builtin / reserved / PATH 可执行文件即直接放行；匹配不到才自动转自然语言（同时避免误触发 `>` 重定向与 `\|` 管道）。 |
-| **真 Agent 只读探索** | 面对模糊描述（“上周那个报错日志”“占内存最高的 python”“反代 3000 的 nginx 配置”），由后端 CLI 自主多轮调用**物理级只读工具**定位真实路径、PID、端口、容器与服务名，最终只输出**单行可执行命令**。 |
-| **SSH 远端零侵入** | **100% 运行在 Mac 本机**：不向远端写任何文件、不改远端 `.bashrc`/`.zshrc`、不注入远端脚本、不依赖 `-R` 反向端口转发、不要求远端安装 CLI 或连外网。 |
-| **复用 4 家 CLI** | 不自写 Agent 循环，直接复用你本机已登录的现成 CLI，仅适配 **`agy`**（默认）、**`codex`**、**`opencode`**、**`pi`** 四家。 |
-| **极简热配置** | 唯一独立配置文件 `config.json`，随时切换 CLI、模型与思维强度，**无需重启**，下一次回车即刻生效。 |
+### 2. 真 Agent 多轮只读探索，拒绝“盲猜命令”
+面对“上周那个报错日志”“占内存最高的 python”“反代 3000 的 nginx 配置”这类模糊描述，`nlsh` 不会把一句话直接丢给模型碰运气，而是驱动后端 CLI 自主多轮调用 **5 个物理级只读工具**，查清真实文件路径、监听端口、进程 PID、Docker 容器与系统服务状态后，收敛出唯一可直接运行的单行命令。
 
----
+### 3. SSH 100% 本机零侵入架构
+这是 `nlsh` 最核心的工程突破。面对不能随便装软件、不能改 `.bashrc`、甚至禁用了 `AllowTcpForwarding` 的生产服务器，`nlsh` 的 `ssh()` 封装在交互式登录时启动纯本机代理 [`src/ssh-pty.py`](./src/ssh-pty.py)（基于 macOS 自带 `/usr/bin/python3`，零外部依赖）：
+* **原样连接远端**：直接调用 `/usr/bin/ssh -o ControlMaster=auto`，不附带任何远端初始化命令，不依赖 `-R` 反向端口转发。
+* **本机内存 VT100 屏幕跟踪**：精准处理 UTF-8 / 中文宽字符、自动换行、触底滚动、OSC 7 / 窗口标题与 `cd` 路径变化，实时提取当前输入行与最近 24 行屏幕上下文。
+* **TUI 与密码全自动透传**：检测到 alternate screen / 鼠标模式（`vim`、`less`、`htop`、`tmux`、`nano`）、无回显密码输入、`password:` / `passphrase` / `(yes/no)` 提示或交互式 REPL（`>>>`、`mysql>`、`sqlite>`）时自动全透明透传，**绝不拦截、绝不外泄密码**。
+* **无感复用现有通道**：借助本机 `ControlMaster`（`BatchMode=yes`）复用已认证的加密连接执行远端只读排查（0 次重复输密码/2FA）；拿到命令后通过 `Ctrl-E` + `Ctrl-U` 清除原自然语言并键入单行命令（不附带回车），等待你手动确认。
+
+### 4. 物理级安全纵深防御
+* **零开放网络端口**：守护进程 `nlshd` 仅绑定权限为 `0600` 的本机 Unix Domain Socket（`/tmp/nlsh-$UID/nlshd.sock`），不监听任何 TCP 端口。
+* **无任意 Shell 执行工具**：MCP 只暴露 5 个带 `readOnlyHint: true` 注解的只读工具——`nlsh_list_dir`、`nlsh_read_file`、`nlsh_find_files`、`nlsh_grep_files`，以及严格枚举 10 类白名单的 `nlsh_inspect_system`（`os_info`、`ports`、`processes`、`disk`、`docker_ps`、`docker_logs`、`services`、`service_status`、`which_tools`、`git_status`）。
+* **参数防注入 + 输出防注入**：远端路径与参数经 POSIX 单引号转义（`shQuote`）与正则标识白名单校验；最终输出强制校验单行纯文本，拒绝多行文本与 ANSI/控制字符注入。
+
+### 5. 复用 4 家现成 Agent CLI，各家独立硬只读沙箱
+不重复造轮子、不自写脆弱的 Agent 循环，直接复用你本机已经登录的 4 家 CLI（`agy`、`codex`、`opencode`、`pi`），并为每一家量身定制了**不污染用户全局配置**的硬只读隔离方案。
+
+### 6. 零第三方依赖 + 单文件热重载
+全仓库 **0 npm 依赖、0 Python 第三方依赖**，代码清晰透明、可直接通读审计。只需维护一份独立配置文件 `config.json`，随时切换 CLI、模型或思维强度，**无需重启守护进程**，下一次回车即刻生效。
 
 ## 架构设计
 
 ```mermaid
 flowchart LR
-  subgraph MAC["macOS 本机（100% 执行边界）"]
+  subgraph MAC["macOS 本机（100% 执行与安全边界）"]
     TERM["标准终端<br/>Terminal.app / Ghostty / iTerm2"]
-    LOCAL_HOOK["本地 Zsh ZLE<br/>accept-line 钩子"]
-    PTY_PROXY["本机 SSH PTY 代理<br/>VT100 屏幕跟踪 · 密码/TUI 保护"]
+    LOCAL_HOOK["本地 Zsh ZLE<br/>accept-line 毫秒级判定"]
+    PTY_PROXY["本机 SSH PTY 代理<br/>VT100 屏幕跟踪 · TUI/密码透传"]
     DAEMON["nlshd 守护进程<br/>仅监听 0600 Unix Socket"]
-    MCP["只读 MCP / 扩展<br/>list · read · find · grep · inspect"]
+    MCP["零依赖只读 MCP / 扩展<br/>list · read · find · grep · inspect"]
     CLI["现成 Agent CLI（原生多轮循环）<br/>agy / codex / opencode / pi"]
-    CFG[("config.json<br/>热加载")]
+    CFG[("config.json<br/>实时热加载")]
 
     TERM --> LOCAL_HOOK
     TERM --> PTY_PROXY
@@ -82,43 +127,28 @@ flowchart LR
     PTY_PROXY -- "Unix Socket" --> DAEMON
     CFG -.-> DAEMON
     DAEMON --> CLI
-    CLI -- "只读工具调用" --> MCP
+    CLI -- "物理级只读工具调用" --> MCP
     MCP --> DAEMON
   end
 
   subgraph REMOTE["SSH 远端主机（零修改 · 零注入 · 零落盘）"]
     SHELL["原生远端 Shell<br/>bash / zsh / fish / ash ..."]
-    FS["远端文件与运行态<br/>仅经本机 ControlMaster 只读查询"]
+    FS["远端文件与运行态<br/>仅经本机 ControlMaster 只读探查"]
   end
 
   PTY_PROXY <== "原生 /usr/bin/ssh" ==> SHELL
-  DAEMON -. "只读探查（ControlMaster 复用）" .-> FS
+  DAEMON -. "只读白名单探查（复用 ControlMaster）" .-> FS
 ```
 
-### SSH 零侵入机制
+## 快速开始
 
-为了在不改动远端机器一丁点文件/配置的前提下依然实现“输入自然语言 → 只读查远端上下文 → 原地回填单行命令”，`shell/init.zsh` 里的同名 `ssh()` 函数会在**交互式 TTY 登录**时启动纯本机代理 [`src/ssh-pty.py`](./src/ssh-pty.py)（使用 macOS 自带 `/usr/bin/python3`，零外部依赖）：
-
-1. **原样连接远端**：直接运行 `/usr/bin/ssh -o ControlMaster=auto -o ControlPath=...`，不附带任何远端登录命令，也不开启 `-R` 端口转发（即便远端配置了 `AllowTcpForwarding no` 也能正常使用）。
-2. **本机内存 VT100 屏幕跟踪**：实时解析 UTF-8 / 中文宽字符、自动换行、触底滚动、OSC 7 / 窗口标题与 `cd` 路径变化，精准切出你当前在远端提示符上输入的整行内容，并顺带保留最近 24 行屏幕输出作为只读上下文。
-3. **自动规避敏感与交互界面**：
-   * 检测到 alternate screen / 鼠标模式（`vim`、`less`、`htop`、`tmux`、`nano`）→ 全透明透传。
-   * 检测到无回显输入（屏幕编辑区为空）或 `password:` / `passphrase` / `(yes/no)` / REPL（`>>>`、`mysql>`、`sqlite>`）→ 全透明透传，**绝不拦截、绝不将密码发送给任何模型**。
-4. **远端只读排查 + 原地单行回填**：通过本机 `ControlMaster` 复用的现有加密通道做严格白名单只读探索（0 次重复输密码/2FA）；拿到结果后向远端行编辑器发送 `Ctrl-E` + `Ctrl-U` 清除原自然语言，再键入最终单行命令（不附带回车），等待你确认后按回车执行。
-
----
-
-## 环境要求
+### 环境要求
 
 * **macOS**（Zsh + 系统自带 `/usr/bin/python3`、`/usr/bin/ssh`、`/usr/bin/curl`）
 * **Node.js >= 18**（零第三方 npm 依赖）
-* **至少安装并登录以下 4 家 CLI 之一**：`agy`（默认）、`codex`、`opencode`、`pi`
+* **本机已安装并登录以下 4 家 CLI 之一**：`agy`（默认）、`codex`、`opencode`、`pi`
 
----
-
-## 快速安装
-
-### 一键安装
+### 30 秒一键安装
 
 ```bash
 git clone https://github.com/GwenMaxineStacy/nlsh.git ~/projects/nlsh
@@ -126,7 +156,7 @@ bash ~/projects/nlsh/install.sh
 source ~/.zshrc
 ```
 
-> **透明可审计**：`install.sh` 不会在 `PATH` 中添加任何命令，只会：
+> **安装过程 100% 透明可审计**：`install.sh` 不会在 `PATH` 中添加任何命令，只会做两件事：
 > 1. 若 `~/projects/nlsh/config.json` 不存在，从 [`config.example.json`](./config.example.json) 复制一份。
 > 2. 在 `~/.zshrc` 末尾幂等地追加一行 `source ~/projects/nlsh/shell/init.zsh`。
 
@@ -134,7 +164,7 @@ source ~/.zshrc
 
 ```bash
 bash ~/projects/nlsh/install.sh --uninstall
-# 如需彻底删除文件：
+# 如需彻底删除仓库目录：
 rm -rf ~/projects/nlsh
 ```
 
@@ -146,11 +176,9 @@ rm -rf ~/projects/nlsh
 | `NLSH_SSH_DISABLE=1` | 临时跳过本机 SSH PTY 代理（或直接执行 `command ssh ...`） |
 | `NLSH_CONFIG=/path/to/config.json` | 临时指定其他路径的配置文件 |
 
----
+## 配置与 4 家后端 CLI
 
-## 配置与后端
-
-只维护一个独立配置文件 `~/projects/nlsh/config.json`（已默认加入 `.gitignore`，避免误将私有主机名或路径提交到 Git）。**每次触发实时热读，修改后无需重启守护进程**。
+所有设置收敛在唯一的 `~/projects/nlsh/config.json`（已默认加入 `.gitignore`，避免私有主机名或路径误提交）。**每次触发实时热读，修改后无需重启守护进程**。
 
 ```json
 {
@@ -179,9 +207,9 @@ rm -rf ~/projects/nlsh
 | `ssh_passthrough_hosts` | `[]` | 直接透传原生 `ssh`、跳过 PTY 代理的主机匹配模式（支持 `*` 通配，如 `["switch-*", "bastion"]`） |
 | `cli_paths` | 全空 | 可选，显式指定各 CLI 二进制绝对路径 |
 
-### 4 家 CLI 硬只读适配一览
+### 4 家 CLI 硬只读沙箱适配一览
 
-| CLI | 非交互与模型/思维强度 | 硬只读与探索机制 |
+| CLI | 非交互调用与模型控制 | 物理级只读与隔离机制 |
 | :--- | :--- | :--- |
 | **`agy`** *(默认)* | `--print` · `--model` · `--effort` · `--json-schema` | 独立受控工作区插件加载只读 MCP + `--sandbox` + 会话级临时 `--settings` 禁写（不落盘）+ `PreToolUse` 禁写 Hook 双保险 |
 | **`codex`** | `codex exec --ephemeral --ignore-user-config` · `-m` · `-c model_reasoning_effort=...` · `--output-schema` | macOS Seatbelt 原生 `-s read-only` 沙箱 + 动态 `-c mcp_servers.nlsh...` 注入只读 MCP（`readOnlyHint: true`，不修改 `~/.codex/config.toml`） |
@@ -189,7 +217,7 @@ rm -rf ~/projects/nlsh
 | **`pi`** | `pi --print --no-session` · `--model` · `--thinking` | 本地 `--tools read,grep,find,ls -e pi-ro-ext.mjs`；SSH 模式 `--no-tools -e pi-ro-ext.mjs`（完全移除本地工具，仅保留只读扩展） |
 
 <details>
-<summary><b>点击展开：4 家后端切换配置示例</b></summary>
+<summary><b>展开查看：4 家后端切换配置示例</b></summary>
 
 ```jsonc
 // 默认：agy + gemini-helium + medium
@@ -207,54 +235,41 @@ rm -rf ~/projects/nlsh
 
 </details>
 
----
-
-## 安全与隐私
-
-* **零开放网络端口**：守护进程 `nlshd` 仅绑定本机权限 `0600` 的 Unix Domain Socket（`/tmp/nlsh-$UID/nlshd.sock`），不监听任何 TCP 端口。
-* **物理级工具只读**：只暴露 5 个只读工具（`nlsh_list_dir`、`nlsh_read_file`、`nlsh_find_files`、`nlsh_grep_files`、严格枚举白名单 `nlsh_inspect_system`），**不存在任意 shell 执行工具**；所有远端路径与参数经 POSIX 单引号转义与正则白名单校验，防止命令注入。
-* **输出防注入校验**：拒绝多行文本与包含 ANSI/控制字符的输出，避免把非命令解释或终端转义注入到输入行。
-* **密码零泄露**：SSH PTY 代理通过无回显检测与常见认证提示模式双保险识别密码/口令输入并直接透传。
-
 <details>
-<summary><b>已知边界说明</b></summary>
+<summary><b>展开查看：已知边界说明</b></summary>
 
-1. **纯英文首词撞车**：中文自然语言几乎 100% 不会与命令名冲突；若输入纯英文且首词碰巧是系统合法命令（如 `find big files here`、`kill port 8080`），基于“匹配不到合法命令才触发”的规则，Shell 会将其视为普通命令放行。
-2. **极少数特殊 SSH 设备**：如网络交换机/受限堡垒机禁用了多路复用或使用非常规行编辑，可将其主机名加入 `ssh_passthrough_hosts`，或临时使用 `command ssh ...`。
+1. **纯英文首词撞车**：中文自然语言几乎 100% 不会与系统命令名冲突；若输入纯英文且首词碰巧是系统合法命令（如 `find big files here`、`kill port 8080`），基于“匹配不到合法命令才触发”的零前缀原则，Shell 会将其视为普通命令直接放行。
+2. **极少数特殊 SSH 设备**：如网络交换机或受限堡垒机禁用了多路复用或使用非常规行编辑，可将其主机名加入 `ssh_passthrough_hosts`，或临时使用 `command ssh ...`。
 
 </details>
-
----
 
 ## 目录结构
 
 ```text
 nlsh/
 ├── config.example.json          # 单一配置模板（安装后复制为被忽略的 config.json）
-├── install.sh                   # 安装 / 卸载脚本（不往 PATH 加命令）
+├── install.sh                   # 幂等安装 / 卸载脚本（零 PATH 污染）
 ├── shell/
-│   └── init.zsh                 # 本机 Zsh ZLE 钩子 + 本机 PTY ssh() 包装
+│   └── init.zsh                 # 本机 Zsh ZLE 钩子 + 本机 PTY ssh() 封装
 ├── src/
-│   ├── config.mjs               # 单配置热加载与 CLI 路径解析
-│   ├── daemon.mjs               # 本机 Unix Socket 守护进程 (nlshd)
+│   ├── config.mjs               # 单配置实时热加载与 CLI 路径解析
+│   ├── daemon.mjs               # 本机 0600 Unix Socket 守护进程 (nlshd)
 │   ├── ro-tools.mjs             # 物理硬只读探索引擎（本机 & SSH ControlMaster）
 │   ├── mcp-server.mjs           # 零依赖 stdio MCP 服务（含 readOnlyHint 注解）
 │   ├── prompt.mjs               # 只读探索指令、JSON Schema 与单行安全清洗
 │   ├── ssh-pty.py               # 100% 本机 SSH PTY 代理（VT100 屏幕 + 密码/TUI 防护）
-│   └── adapters/                # agy / codex / opencode / pi 极薄适配器
+│   └── adapters/                # agy / codex / opencode / pi 极薄硬只读适配器
 └── tests/
-    ├── test-core.mjs            # 单测：配置、清洗、防注入、MCP、Zsh 判定
-    ├── test-e2e.mjs             # 守护进程 + MCP + 本机 SSH 会话端到端测试
-    ├── test-ssh-pty.py          # VT100 中文换行、密码防护与真实 PTY 回填测试
+    ├── test-core.mjs            # 单元测试：配置、清洗、防注入、MCP、Zsh 判定
+    ├── test-e2e.mjs             # 端到端测试：守护进程 + MCP + 本机 SSH 会话
+    ├── test-ssh-pty.py          # PTY 测试：VT100 中文换行、密码防护与真实回填
     └── test-live-cli.mjs        # 真实 agy / codex 多轮只读探索联调脚本
 ```
-
----
 
 ## 开发与测试
 
 ```bash
-# 运行全部自动化测试（无需联网）
+# 运行全部离线自动化测试（无需联网）
 npm test
 
 # 或分项运行：
@@ -266,8 +281,6 @@ python3 tests/test-ssh-pty.py
 node tests/test-live-cli.mjs agy
 node tests/test-live-cli.mjs codex
 ```
-
----
 
 ## License
 
