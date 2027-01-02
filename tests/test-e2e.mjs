@@ -21,6 +21,9 @@ fs.mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
 fs.mkdirSync(workDir, { recursive: true });
 fs.writeFileSync(path.join(workDir, 'secret-report-2026.log'), 'ERROR port=9123 failed\n');
 
+// Create a mock agy binary that simulates a transient loadCodeAssist EOF on attempt 1,
+// then exercises MCP read-only grep on attempt 2 and prints JSON command!
+const attemptFile = path.join(tmpRoot, 'attempt-count');
 const mockAgy = path.join(tmpRoot, 'mock-agy');
 fs.writeFileSync(
   mockAgy,
@@ -28,6 +31,15 @@ fs.writeFileSync(
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+
+const countFile = ${JSON.stringify(attemptFile)};
+const n = fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, 'utf8')) + 1 : 1;
+fs.writeFileSync(countFile, String(n));
+if (n === 1) {
+  console.error('error: Eligibility check failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": EOF');
+  console.log(JSON.stringify({ status: 'ERROR', response: '', error: 'Eligibility check failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": EOF', num_turns: 0 }));
+  process.exit(1);
+}
 
 const mcpCfgPath = path.join(process.cwd(), '.agents', 'plugins', 'nlsh-readonly', 'mcp_config.json');
 const mcpCfg = JSON.parse(fs.readFileSync(mcpCfgPath, 'utf8'));
@@ -134,10 +146,11 @@ try {
     '找一下包含9123端口报错的那个日志'
   );
   assert.equal(tr.status, 200);
-  assert.match(tr.body, /^S:agy · gemini-helium/m);
-  assert.match(tr.body, /^S:只读: grep_files 9123/m);
+  assert.match(tr.body, /^S:.*agy · gemini-helium/m);
+  assert.match(tr.body, /^S:.*网络偶发断开，自动重试 \(2\/3\)/m);
+  assert.match(tr.body, /^S:.*排查: 搜索 9123/m);
   assert.match(tr.body, /^C:grep -n 9123 secret-report-2026\.log$/m);
-  console.log('  PASS  local daemon -> mock agy -> MCP read-only grep -> streaming status & single-line command');
+  console.log('  PASS  transient EOF auto-retry -> mock agy -> MCP read-only grep -> streaming status & single-line command');
 
   // 2. Local-only SSH registration (returns sid + local ctl_path only, zero remote bootstrap!)
   const reg = await unixReq(sock, '/ssh/register', 'POST', { 'Content-Type': 'application/json' }, JSON.stringify({ ssh_target: 'ubuntu@prod-1' }));

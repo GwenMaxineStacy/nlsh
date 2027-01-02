@@ -635,12 +635,12 @@ class LocalSshPtyProxy:
         # dim status sits on the bottom row without desyncing cursor coordinates.
         if self.vt.row >= self.vt.rows - 1:
             col1 = self.vt.col + 1
-            seq = f'\n\r\x1b[2K\x1b[2m  … {clean}\x1b[0m\x1b[1A\x1b[{col1}G'
+            seq = f'\n\r\x1b[2K\x1b[2m  {clean}\x1b[0m\x1b[1A\x1b[{col1}G'
             self._write_local(seq)
             self.vt._scroll_up(1)
             self.vt.row = max(0, self.vt.rows - 2)
         else:
-            seq = f'\x1b7\n\r\x1b[2K\x1b[2m  … {clean}\x1b[0m\x1b8'
+            seq = f'\x1b7\n\r\x1b[2K\x1b[2m  {clean}\x1b[0m\x1b8'
             self._write_local(seq)
         self.status_visible = True
 

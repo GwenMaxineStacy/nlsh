@@ -18,6 +18,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { getRuntimeDir, loadConfig } from './config.mjs';
 import { executeReadOnlyTool } from './ro-tools.mjs';
+import { humanizeToolCall } from './progress.mjs';
 import { runBackendAdapter } from './adapters/index.mjs';
 
 const runtimeDir = getRuntimeDir();
@@ -199,15 +200,44 @@ async function handleTranslate(req, res) {
     }
   });
 
+  const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  const startedAt = Date.now();
+  const modelLabel = config.model ? `${config.cli} · ${config.model}` : config.cli;
+  let currentPhase = payload.mode === 'ssh' ? `${modelLabel} · SSH 只读排查` : `${modelLabel} · 只读排查`;
+  let spinnerIdx = 0;
+  let lastEmitAt = 0;
+  let lastRendered = '';
+
+  const emitProgress = (nextPhase = '', { force = false } = {}) => {
+    if (res.writableEnded || res.destroyed) return;
+    if (nextPhase) {
+      const cleaned = String(nextPhase).replace(/[\r\n]+/g, ' ').trim();
+      if (cleaned) currentPhase = cleaned;
+    }
+    const now = Date.now();
+    if (!force && now - lastEmitAt < 180) return;
+    const elapsedSec = Math.floor((now - startedAt) / 1000);
+    const frame = SPINNER[spinnerIdx++ % SPINNER.length];
+    const suffix = elapsedSec >= 1 ? ` (${elapsedSec}s)` : '';
+    const line = `${frame} ${currentPhase}${suffix}`;
+    if (!force && line === lastRendered) return;
+    lastEmitAt = now;
+    lastRendered = line;
+    emit('status', line);
+  };
+
   activeRequests.set(reqId, {
     ctx: reqCtx,
-    emitStatus: (msg) => emit('status', msg),
-    createdAt: Date.now(),
+    emitStatus: (msg) => emitProgress(msg, { force: true }),
+    createdAt: startedAt,
   });
   latestReqId = reqId;
 
-  const modelLabel = config.model ? `${config.cli} · ${config.model}` : config.cli;
-  emit('status', payload.mode === 'ssh' ? `${modelLabel} (SSH 只读排查)` : `${modelLabel} (只读排查)`);
+  emitProgress(currentPhase, { force: true });
+  const heartbeat = setInterval(() => {
+    emitProgress('', { force: true });
+  }, 900);
+  heartbeat.unref();
 
   try {
     const result = await runBackendAdapter({
@@ -217,16 +247,20 @@ async function handleTranslate(req, res) {
       daemonSocket: socketPath,
       internalToken,
       signal: ac.signal,
+      emitStatus: (msg) => emitProgress(msg),
     });
 
+    clearInterval(heartbeat);
     if (result.command) {
       emit('command', result.command);
     } else {
       emit('error', result.error || '未能生成命令');
     }
   } catch (err) {
+    clearInterval(heartbeat);
     emit('error', err?.message || String(err));
   } finally {
+    clearInterval(heartbeat);
     activeRequests.delete(reqId);
     if (!res.writableEnded) {
       res.end();
@@ -261,7 +295,7 @@ async function handleInternalTool(req, res) {
 
   const tool = String(body.tool || '');
   const args = body.args || {};
-  active.emitStatus(`只读: ${summarizeToolCall(tool, args)}`);
+  active.emitStatus(`排查: ${humanizeToolCall(tool, args)}`);
 
   try {
     const output = await executeReadOnlyTool(active.ctx, tool, args);

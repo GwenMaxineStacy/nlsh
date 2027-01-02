@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PROJECT_ROOT, resolveCliBinary } from '../config.mjs';
 import { OUTPUT_JSON_SCHEMA, buildTranslationPrompt, extractSingleLineCommand } from '../prompt.mjs';
+import { parseCodexStreamLine } from '../progress.mjs';
 import { runCliSubprocess } from './spawn-util.mjs';
 
-export async function runCodexAdapter({ config, reqCtx, runtimeDir, daemonSocket, internalToken, signal }) {
+export async function runCodexAdapter({ config, reqCtx, runtimeDir, daemonSocket, internalToken, signal, emitStatus }) {
   const bin = resolveCliBinary('codex', config);
   if (!bin) {
     return { command: '', error: '未找到 codex CLI，请先安装或在 config.json 指定 cli_paths.codex' };
@@ -31,6 +32,7 @@ export async function runCodexAdapter({ config, reqCtx, runtimeDir, daemonSocket
     '--ignore-rules',
     '--skip-git-repo-check',
     '--color', 'never',
+    '--json',
     '-s', 'read-only',
     '-c', 'approval_policy="never"',
     '-c', `mcp_servers.nlsh.command=${JSON.stringify(process.execPath)}`,
@@ -54,12 +56,19 @@ export async function runCodexAdapter({ config, reqCtx, runtimeDir, daemonSocket
 
   args.push('-');
 
+  const streamState = { thinkingBuf: '' };
   try {
     const res = await runCliSubprocess(bin, args, {
       cwd: workDir,
       stdinText: prompt,
       timeoutMs: config.timeout_sec * 1000,
       signal,
+      onStdoutLine: (line) => {
+        const status = parseCodexStreamLine(line, streamState);
+        if (status && typeof emitStatus === 'function') {
+          emitStatus(status);
+        }
+      },
     });
 
     let rawOut = '';

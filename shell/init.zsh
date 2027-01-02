@@ -167,7 +167,7 @@ __nlsh_run_translate_widget() {
   local cmd="" err="" line=""
   local orig_postdisplay="$POSTDISPLAY"
 
-  POSTDISPLAY=$'\n  … nlsh 只读排查中'
+  POSTDISPLAY=$'\n  ⠋ nlsh 只读排查中'
   zle -R
 
   local fd=0
@@ -176,7 +176,7 @@ __nlsh_run_translate_widget() {
     while IFS= read -r -u "$fd" line; do
       case "$line" in
         S:*)
-          POSTDISPLAY=$'\n  … '"${line#S:}"
+          POSTDISPLAY=$'\n  '"${line#S:}"
           zle -R
           ;;
         C:*)

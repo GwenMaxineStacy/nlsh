@@ -2,9 +2,13 @@ import { spawn } from 'node:child_process';
 
 /**
  * Spawns a CLI subprocess with timeout, AbortSignal cancellation (e.g. Ctrl+C),
- * and full stdout/stderr capture.
+ * optional real-time line callbacks for streaming progress, and full stdout/stderr capture.
  */
-export function runCliSubprocess(bin, args, { cwd, env, stdinText, timeoutMs = 45000, signal } = {}) {
+export function runCliSubprocess(
+  bin,
+  args,
+  { cwd, env, stdinText, timeoutMs = 45000, signal, onStdoutLine, onStderrLine } = {}
+) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
       cwd,
@@ -14,8 +18,18 @@ export function runCliSubprocess(bin, args, { cwd, env, stdinText, timeoutMs = 4
 
     let stdout = '';
     let stderr = '';
+    let stdoutLineBuf = '';
+    let stderrLineBuf = '';
     let settled = false;
     let timedOut = false;
+
+    const flushLineBuf = (buf, cb) => {
+      if (!cb || !buf) return;
+      const trimmed = buf.replace(/\r$/, '');
+      if (trimmed) {
+        try { cb(trimmed); } catch { /* ignore callback error */ }
+      }
+    };
 
     const finish = (err, result) => {
       if (settled) return;
@@ -61,14 +75,40 @@ export function runCliSubprocess(bin, args, { cwd, env, stdinText, timeoutMs = 4
 
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
+
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+      if (onStdoutLine) {
+        stdoutLineBuf += chunk;
+        let nl;
+        while ((nl = stdoutLineBuf.indexOf('\n')) !== -1) {
+          const line = stdoutLineBuf.slice(0, nl).replace(/\r$/, '');
+          stdoutLineBuf = stdoutLineBuf.slice(nl + 1);
+          try { onStdoutLine(line); } catch { /* ignore */ }
+        }
+      }
+    });
+
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+      if (onStderrLine) {
+        stderrLineBuf += chunk;
+        let nl;
+        while ((nl = stderrLineBuf.indexOf('\n')) !== -1) {
+          const line = stderrLineBuf.slice(0, nl).replace(/\r$/, '');
+          stderrLineBuf = stderrLineBuf.slice(nl + 1);
+          try { onStderrLine(line); } catch { /* ignore */ }
+        }
+      }
+    });
 
     child.on('error', (err) => {
       finish(err);
     });
 
     child.on('close', (code) => {
+      flushLineBuf(stdoutLineBuf, onStdoutLine);
+      flushLineBuf(stderrLineBuf, onStderrLine);
       if (timedOut) {
         finish(new Error(`后端超时 (${Math.round(timeoutMs / 1000)}s)`));
         return;

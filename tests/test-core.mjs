@@ -14,6 +14,7 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { loadConfig, PROJECT_ROOT } from '../src/config.mjs';
 import { extractSingleLineCommand, sanitizeCommand } from '../src/prompt.mjs';
+import { extractThinkingSnippet, humanizeToolCall, parseAgyStreamLine, parseCodexStreamLine } from '../src/progress.mjs';
 import { executeReadOnlyTool, shQuote } from '../src/ro-tools.mjs';
 
 let passed = 0;
@@ -200,6 +201,44 @@ await test('Zsh __nlsh_is_valid_cmd and __nlsh_is_cmd_prefix handle Enter & smar
   assert.match(out, /^AI_TAB:把当前目录最大的5个文件列出来$/m);
   assert.match(out, /^AI_TAB:gti status$/m);
   assert.match(out, /^AI_TAB:show big files$/m);
+});
+
+await test('progress helpers extract concise thinking summary and humanized tool status', () => {
+  assert.equal(
+    extractThinkingSnippet('First step.\n**Checking nginx upstream configs**\nLet me inspect /etc/nginx.'),
+    'Checking nginx upstream configs'
+  );
+  assert.equal(
+    extractThinkingSnippet('我先看看当前目录。再搜索包含 9876 超时的日志文件。'),
+    '再搜索包含 9876 超时的日志文件'
+  );
+  assert.equal(humanizeToolCall('nlsh_grep_files', { pattern: '9876' }), '搜索 9876');
+  assert.equal(humanizeToolCall('nlsh_read_file', { path: '/etc/nginx/sites-enabled/app.conf' }), '读取 app.conf');
+  assert.equal(humanizeToolCall('nlsh_inspect_system', { kind: 'ports' }), '检查监听端口');
+
+  const agyState = { thinkingBuf: '', resultEvent: null };
+  assert.equal(
+    parseAgyStreamLine(JSON.stringify({ type: 'step_update', thinking: '**排查 9876 端口超时日志**' }), agyState),
+    '思考: 排查 9876 端口超时日志'
+  );
+  assert.equal(
+    parseAgyStreamLine(JSON.stringify({ type: 'tool_call', name: 'nlsh_find_files', args: { name_pattern: '*.log' } }), agyState),
+    '排查: 查找 *.log'
+  );
+  parseAgyStreamLine(JSON.stringify({ type: 'step_update', structured_output: null, thinking: '**继续排查**' }), agyState);
+  assert.equal(agyState.resultEvent, null);
+  parseAgyStreamLine(JSON.stringify({ type: 'result', status: 'SUCCESS', structured_output: { command: 'tail -n 20 app.log', error: '' } }), agyState);
+  assert.equal(agyState.resultEvent?.structured_output?.command, 'tail -n 20 app.log');
+
+  const codexState = { thinkingBuf: '' };
+  assert.equal(
+    parseCodexStreamLine(JSON.stringify({ type: 'item.updated', item: { type: 'reasoning', text: '**定位报错日志**' } }), codexState),
+    '思考: 定位报错日志'
+  );
+  assert.equal(
+    parseCodexStreamLine(JSON.stringify({ type: 'item.started', item: { type: 'mcp_tool_call', tool: 'nlsh_grep_files', arguments: { pattern: '3000' } } }), codexState),
+    '排查: 搜索 3000'
+  );
 });
 
 console.log(`\nAll ${passed} core tests passed.`);

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PROJECT_ROOT, resolveCliBinary } from '../config.mjs';
 import { OUTPUT_JSON_SCHEMA, buildTranslationPrompt, extractSingleLineCommand } from '../prompt.mjs';
+import { parseAgyStreamLine } from '../progress.mjs';
 import { runCliSubprocess } from './spawn-util.mjs';
 
 function ensureAgyWorkspace({ runtimeDir, daemonSocket, internalToken }) {
@@ -98,7 +99,44 @@ function writeAgySessionSettings(runtimeDir, mode) {
   return settingsPath;
 }
 
-export async function runAgyAdapter({ config, reqCtx, runtimeDir, daemonSocket, internalToken, signal }) {
+const TRANSIENT_NET_RE = /(?:loadCodeAssist.*EOF|:\s*EOF\b|unexpected EOF|connection reset by peer|TLS handshake timeout|broken pipe|i\/o timeout|remote error: tls)/i;
+
+function isTransientAgyError(res, resultEvent) {
+  const combined = `${res.stderr || ''}\n${res.stdout || ''}`;
+  if (!TRANSIENT_NET_RE.test(combined)) return false;
+  if (resultEvent && typeof resultEvent === 'object') {
+    return resultEvent.status === 'ERROR' && (resultEvent.num_turns ?? 0) === 0;
+  }
+  try {
+    const parsed = JSON.parse(String(res.stdout || '').trim());
+    if (parsed && typeof parsed === 'object') {
+      return parsed.status === 'ERROR' && (parsed.num_turns ?? 0) === 0;
+    }
+  } catch {
+    // non-JSON stderr failure
+  }
+  return res.code !== 0;
+}
+
+function sleepAbortable(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('已取消'));
+      return;
+    }
+    const t = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(new Error('已取消'));
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export async function runAgyAdapter({ config, reqCtx, runtimeDir, daemonSocket, internalToken, signal, emitStatus }) {
   const bin = resolveCliBinary('agy', config);
   if (!bin) {
     return { command: '', error: '未找到 agy CLI，请先安装或在 config.json 指定 cli_paths.agy' };
@@ -112,7 +150,7 @@ export async function runAgyAdapter({ config, reqCtx, runtimeDir, daemonSocket, 
     '--disable-slash-commands',
     '--sandbox',
     '--settings', settingsPath,
-    '--output-format', 'json',
+    '--output-format', 'stream-json',
     '--json-schema', schemaPath,
     '--print-timeout', `${config.timeout_sec}s`,
   ];
@@ -134,25 +172,57 @@ export async function runAgyAdapter({ config, reqCtx, runtimeDir, daemonSocket, 
 
   args.push('--print', prompt);
 
-  const res = await runCliSubprocess(bin, args, {
-    cwd: wsDir,
-    env: {
-      ...process.env,
-      NLSH_DAEMON_SOCKET: daemonSocket,
-      NLSH_INTERNAL_TOKEN: internalToken,
-      NLSH_REQ_ID: reqCtx.reqId,
-    },
-    timeoutMs: (config.timeout_sec + 5) * 1000,
-    signal,
-  });
+  const maxAttempts = 3;
+  let res = null;
+  let streamState = { thinkingBuf: '', resultEvent: null };
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    streamState = { thinkingBuf: '', resultEvent: null };
+    res = await runCliSubprocess(bin, args, {
+      cwd: wsDir,
+      env: {
+        ...process.env,
+        NLSH_DAEMON_SOCKET: daemonSocket,
+        NLSH_INTERNAL_TOKEN: internalToken,
+        NLSH_REQ_ID: reqCtx.reqId,
+      },
+      timeoutMs: (config.timeout_sec + 5) * 1000,
+      signal,
+      onStdoutLine: (line) => {
+        const status = parseAgyStreamLine(line, streamState);
+        if (status && typeof emitStatus === 'function') {
+          emitStatus(status);
+        }
+      },
+    });
 
-  if (process.env.NLSH_DEBUG) {
-    process.stderr.write(`[nlsh:agy] exit=${res.code}\n[nlsh:agy:stderr]\n${res.stderr}\n[nlsh:agy:stdout]\n${res.stdout}\n`);
+    if (process.env.NLSH_DEBUG) {
+      process.stderr.write(`[nlsh:agy] attempt=${attempt} exit=${res.code}\n[nlsh:agy:stderr]\n${res.stderr}\n[nlsh:agy:stdout]\n${res.stdout}\n`);
+    }
+
+    if (attempt < maxAttempts && isTransientAgyError(res, streamState.resultEvent)) {
+      if (typeof emitStatus === 'function') {
+        emitStatus(`网络偶发断开，自动重试 (${attempt + 1}/${maxAttempts})`);
+      }
+      await sleepAbortable(450 * attempt, signal);
+      continue;
+    }
+    break;
+  }
+
+  if (streamState.resultEvent) {
+    return extractSingleLineCommand(JSON.stringify(streamState.resultEvent));
   }
 
   if (res.code !== 0 && !res.stdout.trim()) {
     const msg = (res.stderr || '').trim().split('\n').slice(-2).join(' ').slice(0, 160);
     return { command: '', error: `agy 执行失败: ${msg || `exit ${res.code}`}` };
+  }
+
+  // Fallback for NDJSON lines where final payload wasn't tagged as type=result
+  const lines = String(res.stdout || '').trim().split(/\r?\n/).reverse();
+  for (const line of lines) {
+    const parsed = extractSingleLineCommand(line);
+    if (parsed.command) return parsed;
   }
 
   return extractSingleLineCommand(res.stdout);
